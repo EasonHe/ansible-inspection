@@ -1,0 +1,41 @@
+nginx_check:
+  enabled: true
+  checks:
+    instances: true
+    urls: true
+    certs: true
+  instances:
+    - name: "host-nginx"
+      enabled: false
+      mode: "host"
+      hosts_group: "nginx"
+      nginx_bin: "/usr/sbin/nginx"
+      config_test_command: "/usr/sbin/nginx -t"
+      checks:
+        binary: true
+        process: true
+        ports: true
+        config: true
+        logs: true
+      ports: [80, 443]
+      logs:
+        error_log: "/var/log/nginx/error.log"
+        access_log: "/var/log/nginx/access.log"
+        error_tail_lines: 200
+    - name: "k8s-ingress-nginx"
+      enabled: false
+      mode: "kubernetes"
+      namespace: "ingress-nginx"
+      label_selector: "app.kubernetes.io/name=ingress-nginx"
+      container: ""
+      nginx_bin: "/usr/sbin/nginx"
+      config_test_command: "/usr/sbin/nginx -t"
+      checks:
+        pods: true
+        service: true
+        endpoint: true
+        config: true
+        logs: true
+      log_tail_lines: 200
+  urls: []
+  cert_domains: []

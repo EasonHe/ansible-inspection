@@ -1,0 +1,7 @@
+---
+- name: Generate inspection reports
+  hosts: localhost
+  gather_facts: no
+  become: no
+  roles:
+    - report

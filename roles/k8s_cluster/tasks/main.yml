@@ -1,0 +1,117 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Set kubectl command
+  ansible.builtin.set_fact:
+    kubectl_cmd: >-
+      {{ k8s_check.kubectl | default('kubectl') }}
+      {% if k8s_check.kubeconfig | default('') | length > 0 %} --kubeconfig {{ k8s_check.kubeconfig }}{% endif %}
+
+- name: Get nodes
+  ansible.builtin.shell: "{{ kubectl_cmd }} get nodes -o wide"
+  register: k8s_nodes
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.nodes | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get pods by namespace
+  ansible.builtin.shell: "{{ kubectl_cmd }} get pods -n {{ item }} -o wide"
+  loop: "{{ k8s_check.namespaces | default([]) }}"
+  register: k8s_pods
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.pods | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get deployments
+  ansible.builtin.shell: "{{ kubectl_cmd }} get deploy -A"
+  register: k8s_deployments
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.deployments | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get statefulsets
+  ansible.builtin.shell: "{{ kubectl_cmd }} get sts -A"
+  register: k8s_statefulsets
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.statefulsets | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get daemonsets
+  ansible.builtin.shell: "{{ kubectl_cmd }} get ds -A"
+  register: k8s_daemonsets
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.daemonsets | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get services and endpoints
+  ansible.builtin.shell: "{{ kubectl_cmd }} get svc,endpoints -A"
+  register: k8s_services_endpoints
+  changed_when: false
+  failed_when: false
+  when: (k8s_check.checks.services | default(false) | bool or k8s_check.checks.endpoints | default(false) | bool) and kubectl_available | default(false) | bool
+
+- name: Get ingress
+  ansible.builtin.shell: "{{ kubectl_cmd }} get ingress -A"
+  register: k8s_ingress
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.ingress | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get PVC
+  ansible.builtin.shell: "{{ kubectl_cmd }} get pvc -A"
+  register: k8s_pvc
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.pvc | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get recent events
+  ansible.builtin.shell: "{{ kubectl_cmd }} get events -A --sort-by=.metadata.creationTimestamp | tail -n {{ k8s_check.thresholds.event_tail_lines | default(100) }}"
+  register: k8s_events
+  changed_when: false
+  failed_when: false
+  when: k8s_check.checks.events | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Save k8s cluster raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/k8s_cluster/cluster.txt"
+    content: |
+      === KUBECTL AVAILABLE ===
+      {{ kubectl_available | default(false) }}
+
+      === NODES ===
+      {{ k8s_nodes.stdout | default('SKIPPED') }}
+      {{ k8s_nodes.stderr | default('') }}
+
+      === PODS ===
+      {% if k8s_pods is defined and k8s_pods.results is defined %}{% for r in k8s_pods.results %}
+      Namespace: {{ r.item }}
+      {{ r.stdout | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === DEPLOYMENTS ===
+      {{ k8s_deployments.stdout | default('SKIPPED') }}
+
+      === STATEFULSETS ===
+      {{ k8s_statefulsets.stdout | default('SKIPPED') }}
+
+      === DAEMONSETS ===
+      {{ k8s_daemonsets.stdout | default('SKIPPED') }}
+
+      === SVC_ENDPOINTS ===
+      {{ k8s_services_endpoints.stdout | default('SKIPPED') }}
+
+      === INGRESS ===
+      {{ k8s_ingress.stdout | default('SKIPPED') }}
+
+      === PVC ===
+      {{ k8s_pvc.stdout | default('SKIPPED') }}
+
+      === EVENTS ===
+      {{ k8s_events.stdout | default('SKIPPED') }}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool

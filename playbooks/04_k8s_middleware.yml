@@ -1,0 +1,8 @@
+---
+- name: Kubernetes middleware inspection
+  hosts: k8s_admin
+  gather_facts: no
+  become: yes
+  roles:
+    - role: k8s_middleware
+      when: middleware_check.enabled | default(false) | bool

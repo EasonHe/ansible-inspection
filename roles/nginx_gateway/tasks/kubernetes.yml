@@ -1,0 +1,74 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Set nginx kubectl command
+  ansible.builtin.set_fact:
+    nginx_kubectl_cmd: "{{ k8s_check.kubectl | default('kubectl') }}"
+
+- name: Check nginx pods in kubernetes
+  ansible.builtin.shell: "{{ nginx_kubectl_cmd }} get pods -n {{ nginx_instance.namespace }} -l {{ nginx_instance.label_selector }} -o wide"
+  register: nginx_k8s_pods
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.pods | default(true) | bool and kubectl_available | default(false) | bool
+
+- name: Get first nginx pod name
+  ansible.builtin.shell: "{{ nginx_kubectl_cmd }} get pods -n {{ nginx_instance.namespace }} -l {{ nginx_instance.label_selector }} -o jsonpath='{.items[0].metadata.name}'"
+  register: nginx_k8s_first_pod
+  changed_when: false
+  failed_when: false
+  when: kubectl_available | default(false) | bool
+
+- name: Check nginx service and endpoints in kubernetes
+  ansible.builtin.shell: "{{ nginx_kubectl_cmd }} get svc,endpoints -n {{ nginx_instance.namespace }} -l {{ nginx_instance.label_selector }}"
+  register: nginx_k8s_service
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.service | default(true) | bool and kubectl_available | default(false) | bool
+
+- name: Check nginx config syntax inside pod
+  ansible.builtin.shell: >-
+    {{ nginx_kubectl_cmd }} exec -n {{ nginx_instance.namespace }} {{ nginx_k8s_first_pod.stdout }}
+    {% if nginx_instance.container | default('') | length > 0 %}-c {{ nginx_instance.container }}{% endif %}
+    -- {{ nginx_instance.config_test_command }}
+  register: nginx_k8s_config
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.config | default(true) | bool and nginx_k8s_first_pod.stdout | default('') | length > 0
+
+- name: Check nginx kubernetes logs
+  ansible.builtin.shell: >-
+    {{ nginx_kubectl_cmd }} logs -n {{ nginx_instance.namespace }} {{ nginx_k8s_first_pod.stdout }}
+    {% if nginx_instance.container | default('') | length > 0 %}-c {{ nginx_instance.container }}{% endif %}
+    --tail={{ nginx_instance.log_tail_lines | default(200) }} | egrep -i 'error|failed|timeout|refused|critical|emerg' || true
+  register: nginx_k8s_logs
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.logs | default(true) | bool and nginx_k8s_first_pod.stdout | default('') | length > 0
+
+- name: Save kubernetes nginx raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/nginx_gateway/{{ nginx_instance.name }}_kubernetes.txt"
+    content: |
+      Instance: {{ nginx_instance.name }}
+      Mode: kubernetes
+      Namespace: {{ nginx_instance.namespace }}
+      Selector: {{ nginx_instance.label_selector }}
+      === PODS ===
+      {{ nginx_k8s_pods.stdout | default('SKIPPED') }}
+      {{ nginx_k8s_pods.stderr | default('') }}
+      === SERVICE_ENDPOINTS ===
+      {{ nginx_k8s_service.stdout | default('SKIPPED') }}
+      {{ nginx_k8s_service.stderr | default('') }}
+      === CONFIG ===
+      {{ nginx_k8s_config.stdout | default('SKIPPED') }}
+      {{ nginx_k8s_config.stderr | default('') }}
+      === LOGS ===
+      {{ nginx_k8s_logs.stdout | default('SKIPPED') }}
+      {{ nginx_k8s_logs.stderr | default('') }}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool

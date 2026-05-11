@@ -1,0 +1,11 @@
+---
+- import_playbook: 00_validate_config.yml
+- import_playbook: 00_prepare_report.yml
+- import_playbook: 00_precheck.yml
+- import_playbook: 01_host_basic.yml
+- import_playbook: 02_k8s_cluster.yml
+- import_playbook: 03_k8s_app_service.yml
+- import_playbook: 04_k8s_middleware.yml
+- import_playbook: 05_nginx_gateway.yml
+- import_playbook: 06_network.yml
+- import_playbook: 99_generate_report.yml

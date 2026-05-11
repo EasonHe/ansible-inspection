@@ -1,0 +1,30 @@
+middleware_check:
+  enabled: true
+  kubectl: "kubectl"
+  redis:
+    enabled: false
+    name: "redis-cluster"
+    namespace: "redis"
+    label_selector: "app=redis-cluster"
+    checks:
+      pod: true
+      statefulset: true
+      service: true
+      endpoint: true
+      pvc: true
+      cluster_info: true
+      cluster_nodes: true
+      memory: true
+      clients: true
+      persistence: true
+      slowlog: false
+    expected:
+      pods: 6
+      masters: 3
+      cluster_slots: 16384
+    redis_cli: "redis-cli"
+    redis_port: 6379
+    auth:
+      enabled: false
+      secret_name: ""
+      secret_key: ""

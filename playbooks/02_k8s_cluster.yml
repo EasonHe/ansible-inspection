@@ -1,0 +1,8 @@
+---
+- name: Kubernetes cluster inspection
+  hosts: k8s_admin
+  gather_facts: no
+  become: yes
+  roles:
+    - role: k8s_cluster
+      when: k8s_check.enabled | default(false) | bool

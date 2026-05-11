@@ -1,0 +1,33 @@
+---
+- name: Check common commands
+  ansible.builtin.shell: "command -v {{ item }}"
+  loop:
+    - uptime
+    - free
+    - df
+    - ss
+    - ip
+    - journalctl
+    - curl
+    - ping
+    - openssl
+  register: common_command_check
+  changed_when: false
+  failed_when: false
+
+- name: Build common command availability map
+  ansible.builtin.set_fact:
+    command_available: "{{ command_available | default({}) | combine({ item.item: (item.rc == 0) }) }}"
+  loop: "{{ common_command_check.results }}"
+
+- name: Check kubectl on k8s admin
+  ansible.builtin.shell: "command -v {{ k8s_check.kubectl | default('kubectl') }}"
+  register: kubectl_command_check
+  changed_when: false
+  failed_when: false
+  when: inventory_hostname in groups['k8s_admin'] | default([])
+
+- name: Set kubectl availability
+  ansible.builtin.set_fact:
+    kubectl_available: "{{ kubectl_command_check.rc == 0 }}"
+  when: inventory_hostname in groups['k8s_admin'] | default([])

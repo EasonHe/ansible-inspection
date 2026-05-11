@@ -1,0 +1,34 @@
+---
+- name: Run host nginx checks
+  ansible.builtin.include_tasks: host.yml
+  loop: "{{ nginx_check.instances | default([]) }}"
+  loop_control:
+    loop_var: nginx_instance
+  when:
+    - nginx_check.checks.instances | default(false) | bool
+    - nginx_instance.enabled | default(false) | bool
+    - nginx_instance.mode == 'host'
+    - inventory_hostname in groups[nginx_instance.hosts_group] | default([])
+
+- name: Run kubernetes nginx checks
+  ansible.builtin.include_tasks: kubernetes.yml
+  loop: "{{ nginx_check.instances | default([]) }}"
+  loop_control:
+    loop_var: nginx_instance
+  when:
+    - nginx_check.checks.instances | default(false) | bool
+    - nginx_instance.enabled | default(false) | bool
+    - nginx_instance.mode == 'kubernetes'
+    - inventory_hostname in groups['k8s_admin'] | default([])
+
+- name: Run nginx URL checks
+  ansible.builtin.include_tasks: url_check.yml
+  when:
+    - nginx_check.checks.urls | default(false) | bool
+    - nginx_check.urls | default([]) | length > 0
+
+- name: Run certificate checks
+  ansible.builtin.include_tasks: cert_check.yml
+  when:
+    - nginx_check.checks.certs | default(false) | bool
+    - nginx_check.cert_domains | default([]) | length > 0

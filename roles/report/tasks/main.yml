@@ -1,0 +1,74 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Read report timestamp
+  ansible.builtin.set_fact:
+    report_timestamp: "{{ lookup('file', '/tmp/ansible_inspection_report_timestamp') }}"
+
+- name: Find raw files
+  ansible.builtin.find:
+    paths: "{{ report_output_dir }}/raw"
+    recurse: yes
+    file_type: file
+  register: raw_files
+
+- name: Build basic inspection summary
+  ansible.builtin.set_fact:
+    inspection_summary:
+      overall_status: "UNKNOWN"
+      ok_count: 0
+      warn_count: 0
+      error_count: 0
+      skipped_count: 0
+      no_permission_count: 0
+      command_missing_count: 0
+      errors: []
+      warnings: []
+      skipped: []
+      no_permission: []
+      host_basic_status: "UNKNOWN"
+      k8s_cluster_status: "UNKNOWN"
+      k8s_app_status: "UNKNOWN"
+      middleware_status: "UNKNOWN"
+      nginx_status: "UNKNOWN"
+      network_status: "UNKNOWN"
+
+- name: Generate HTML report
+  ansible.builtin.template:
+    src: inspection_report.html.j2
+    dest: "{{ report_output_dir }}/html/inspection_report.html"
+    mode: "0644"
+  when: report.keep_html | default(true) | bool
+
+- name: Generate TXT summary report
+  ansible.builtin.template:
+    src: inspection_summary.txt.j2
+    dest: "{{ report_output_dir }}/txt/inspection_summary.txt"
+    mode: "0644"
+  when: report.keep_txt | default(true) | bool
+
+- name: Generate summary json
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/summary.json"
+    mode: "0644"
+    content: |
+      {
+        "env_name": {{ inspection.env_name | to_json }},
+        "env_code": {{ inspection.env_code | to_json }},
+        "description": {{ inspection.description | default('') | to_json }},
+        "timestamp": {{ report_timestamp | to_json }},
+        "report_output_dir": {{ report_output_dir | to_json }},
+        "overall_status": {{ inspection_summary.overall_status | to_json }},
+        "raw_files": {{ raw_files.files | map(attribute='path') | list | to_json }}
+      }
+  when: report.keep_summary | default(true) | bool
+
+- name: Show report files
+  ansible.builtin.debug:
+    msg:
+      - "HTML report: {{ report_output_dir }}/html/inspection_report.html"
+      - "TXT summary: {{ report_output_dir }}/txt/inspection_summary.txt"
+      - "Raw data directory: {{ report_output_dir }}/raw"
+      - "Summary JSON: {{ report_output_dir }}/summary.json"

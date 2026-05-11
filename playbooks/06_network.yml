@@ -1,0 +1,8 @@
+---
+- name: Network connectivity inspection
+  hosts: k8s_admin:nginx
+  gather_facts: no
+  become: yes
+  roles:
+    - role: network_check
+      when: network_check.enabled | default(false) | bool

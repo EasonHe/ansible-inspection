@@ -1,0 +1,10 @@
+network_check:
+  enabled: true
+  checks:
+    ping: true
+    tcp: true
+    http: true
+    dns: false
+  ping_targets: []
+  tcp_targets: []
+  http_targets: []

@@ -1,0 +1,8 @@
+---
+- name: Kubernetes application service inspection
+  hosts: k8s_admin
+  gather_facts: no
+  become: yes
+  roles:
+    - role: k8s_app_service
+      when: app_check.enabled | default(false) | bool

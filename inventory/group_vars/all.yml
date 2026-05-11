@@ -1,0 +1,35 @@
+inspection:
+  env_name: "生产环境"
+  env_code: "prod"
+  description: "当前环境只读巡检"
+
+report:
+  base_dir: "./reports"
+  keep_raw: true
+  keep_html: true
+  keep_txt: true
+  keep_summary: true
+  retention_days: 30
+
+command_timeout: 30
+
+host_basic_check:
+  enabled: true
+  checks:
+    uptime: true
+    memory: true
+    disk: true
+    inode: true
+    load: true
+    time_sync: true
+    listening_ports: true
+    system_error_logs: true
+  thresholds:
+    disk_usage_warning: 80
+    disk_usage_critical: 90
+    inode_usage_warning: 80
+    inode_usage_critical: 90
+    memory_usage_warning: 80
+    memory_usage_critical: 90
+    load_warning_ratio: 1.5
+  system_error_log_lines: 50

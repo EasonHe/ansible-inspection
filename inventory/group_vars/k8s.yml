@@ -1,0 +1,22 @@
+k8s_check:
+  enabled: true
+  kubectl: "kubectl"
+  kubeconfig: ""
+  checks:
+    nodes: true
+    pods: true
+    deployments: true
+    statefulsets: true
+    daemonsets: true
+    services: true
+    endpoints: true
+    ingress: true
+    pvc: true
+    events: true
+  namespaces:
+    - kube-system
+    - default
+  thresholds:
+    pod_restart_warning: 3
+    pod_restart_critical: 10
+    event_tail_lines: 100

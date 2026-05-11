@@ -1,0 +1,65 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Check nginx binary exists
+  ansible.builtin.shell: "test -x {{ nginx_instance.nginx_bin }}"
+  register: nginx_bin_check
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.binary | default(true) | bool
+
+- name: Check nginx process
+  ansible.builtin.shell: "ps -ef | grep -E '[n]ginx'"
+  register: nginx_process
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.process | default(true) | bool
+
+- name: Check nginx listening ports
+  ansible.builtin.shell: "ss -lntp | egrep ':({{ nginx_instance.ports | join('|') }})\\b'"
+  register: nginx_port_status
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.ports | default(true) | bool and command_available.ss | default(false) | bool
+
+- name: Check nginx config syntax
+  ansible.builtin.shell: "{{ nginx_instance.config_test_command }}"
+  register: nginx_config
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.config | default(true) | bool and (nginx_bin_check.rc | default(1)) == 0
+
+- name: Check nginx error log
+  ansible.builtin.shell: "tail -n {{ nginx_instance.logs.error_tail_lines | default(200) }} {{ nginx_instance.logs.error_log }} | egrep -i 'error|failed|timeout|refused|critical|emerg' || true"
+  register: nginx_error_log_result
+  changed_when: false
+  failed_when: false
+  when: nginx_instance.checks.logs | default(true) | bool and nginx_instance.logs.error_log is defined
+
+- name: Save host nginx raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/nginx_gateway/{{ inventory_hostname }}_{{ nginx_instance.name }}_host.txt"
+    content: |
+      Instance: {{ nginx_instance.name }}
+      Host: {{ inventory_hostname }}
+      Mode: host
+      === BINARY ===
+      rc={{ nginx_bin_check.rc | default('SKIPPED') }}
+      === PROCESS ===
+      {{ nginx_process.stdout | default('SKIPPED') }}
+      {{ nginx_process.stderr | default('') }}
+      === PORTS ===
+      {{ nginx_port_status.stdout | default('SKIPPED') }}
+      {{ nginx_port_status.stderr | default('') }}
+      === CONFIG ===
+      {{ nginx_config.stdout | default('SKIPPED') }}
+      {{ nginx_config.stderr | default('') }}
+      === ERROR LOG ===
+      {{ nginx_error_log_result.stdout | default('SKIPPED') }}
+      {{ nginx_error_log_result.stderr | default('') }}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool

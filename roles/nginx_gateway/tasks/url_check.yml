@@ -1,0 +1,23 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Check nginx related URLs
+  ansible.builtin.shell: "curl -k -s -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 10 {{ item.url }}"
+  loop: "{{ nginx_check.urls | default([]) | selectattr('enabled','defined') | selectattr('enabled') | list }}"
+  register: nginx_url_results
+  changed_when: false
+  failed_when: false
+  when: command_available.curl | default(false) | bool
+
+- name: Save nginx URL raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/nginx_gateway/{{ inventory_hostname }}_urls.txt"
+    content: |
+      {% if nginx_url_results is defined and nginx_url_results.results is defined %}{% for r in nginx_url_results.results %}
+      {{ r.item.name }} {{ r.item.url }} => {{ r.stdout | default('') }} rc={{ r.rc | default('') }} stderr={{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+    mode: "0644"
+  delegate_to: localhost
+  become: no

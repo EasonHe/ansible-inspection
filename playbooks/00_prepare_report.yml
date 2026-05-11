@@ -1,0 +1,7 @@
+---
+- name: Prepare inspection report directory
+  hosts: localhost
+  gather_facts: no
+  become: no
+  roles:
+    - report_prepare

@@ -1,0 +1,90 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Check uptime
+  ansible.builtin.shell: uptime
+  register: host_uptime
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.uptime | default(false) | bool and command_available.uptime | default(false) | bool
+
+- name: Check memory
+  ansible.builtin.shell: free -m
+  register: host_memory
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.memory | default(false) | bool and command_available.free | default(false) | bool
+
+- name: Check disk usage
+  ansible.builtin.shell: df -h
+  register: host_disk
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.disk | default(false) | bool and command_available.df | default(false) | bool
+
+- name: Check inode usage
+  ansible.builtin.shell: df -i
+  register: host_inode
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.inode | default(false) | bool and command_available.df | default(false) | bool
+
+- name: Check listening ports
+  ansible.builtin.shell: ss -lntp
+  register: host_ports
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.listening_ports | default(false) | bool and command_available.ss | default(false) | bool
+
+- name: Check time sync
+  ansible.builtin.shell: timedatectl
+  register: host_time
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.time_sync | default(false) | bool
+
+- name: Check recent system errors
+  ansible.builtin.shell: "journalctl -p err -n {{ host_basic_check.system_error_log_lines | default(50) }} --no-pager"
+  register: host_error_logs
+  changed_when: false
+  failed_when: false
+  when: host_basic_check.checks.system_error_logs | default(false) | bool and command_available.journalctl | default(false) | bool
+
+- name: Save host basic raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/host_basic/{{ inventory_hostname }}.txt"
+    content: |
+      Host: {{ inventory_hostname }}
+      === UPTIME ===
+      {{ host_uptime.stdout | default('SKIPPED') }}
+      {{ host_uptime.stderr | default('') }}
+
+      === MEMORY ===
+      {{ host_memory.stdout | default('SKIPPED') }}
+      {{ host_memory.stderr | default('') }}
+
+      === DISK ===
+      {{ host_disk.stdout | default('SKIPPED') }}
+      {{ host_disk.stderr | default('') }}
+
+      === INODE ===
+      {{ host_inode.stdout | default('SKIPPED') }}
+      {{ host_inode.stderr | default('') }}
+
+      === PORTS ===
+      {{ host_ports.stdout | default('SKIPPED') }}
+      {{ host_ports.stderr | default('') }}
+
+      === TIME ===
+      {{ host_time.stdout | default('SKIPPED') }}
+      {{ host_time.stderr | default('') }}
+
+      === SYSTEM ERRORS ===
+      {{ host_error_logs.stdout | default('SKIPPED') }}
+      {{ host_error_logs.stderr | default('') }}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool

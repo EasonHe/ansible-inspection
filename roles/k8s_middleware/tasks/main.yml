@@ -1,0 +1,111 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Set middleware kubectl command
+  ansible.builtin.set_fact:
+    middleware_kubectl_cmd: "{{ middleware_check.kubectl | default(k8s_check.kubectl | default('kubectl')) }}"
+
+- name: Get Redis pods
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} get pod -n {{ middleware_check.redis.namespace }} -l {{ middleware_check.redis.label_selector }} -o wide"
+  register: redis_pods
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.pod | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get first Redis pod
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} get pod -n {{ middleware_check.redis.namespace }} -l {{ middleware_check.redis.label_selector }} -o jsonpath='{.items[0].metadata.name}'"
+  register: redis_first_pod
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get Redis StatefulSet
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} get sts -n {{ middleware_check.redis.namespace }}"
+  register: redis_sts
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.statefulset | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get Redis services and endpoints
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} get svc,endpoints -n {{ middleware_check.redis.namespace }}"
+  register: redis_services
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Get Redis PVC
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} get pvc -n {{ middleware_check.redis.namespace }}"
+  register: redis_pvc
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.pvc | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Check Redis cluster info
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} exec -n {{ middleware_check.redis.namespace }} {{ redis_first_pod.stdout }} -- {{ middleware_check.redis.redis_cli }} cluster info"
+  register: redis_cluster_info
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.cluster_info | default(false) | bool and redis_first_pod.stdout | default('') | length > 0
+
+- name: Check Redis cluster nodes
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} exec -n {{ middleware_check.redis.namespace }} {{ redis_first_pod.stdout }} -- {{ middleware_check.redis.redis_cli }} cluster nodes"
+  register: redis_cluster_nodes
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.cluster_nodes | default(false) | bool and redis_first_pod.stdout | default('') | length > 0
+
+- name: Check Redis memory
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} exec -n {{ middleware_check.redis.namespace }} {{ redis_first_pod.stdout }} -- {{ middleware_check.redis.redis_cli }} info memory"
+  register: redis_memory
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.memory | default(false) | bool and redis_first_pod.stdout | default('') | length > 0
+
+- name: Check Redis clients
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} exec -n {{ middleware_check.redis.namespace }} {{ redis_first_pod.stdout }} -- {{ middleware_check.redis.redis_cli }} info clients"
+  register: redis_clients
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.clients | default(false) | bool and redis_first_pod.stdout | default('') | length > 0
+
+- name: Check Redis slowlog
+  ansible.builtin.shell: "{{ middleware_kubectl_cmd }} exec -n {{ middleware_check.redis.namespace }} {{ redis_first_pod.stdout }} -- {{ middleware_check.redis.redis_cli }} slowlog get 10"
+  register: redis_slowlog
+  changed_when: false
+  failed_when: false
+  when: middleware_check.redis.enabled | default(false) | bool and middleware_check.redis.checks.slowlog | default(false) | bool and redis_first_pod.stdout | default('') | length > 0
+
+- name: Save middleware raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/k8s_middleware/redis.txt"
+    content: |
+      Redis enabled: {{ middleware_check.redis.enabled | default(false) }}
+      === PODS ===
+      {{ redis_pods.stdout | default('SKIPPED') }}
+      {{ redis_pods.stderr | default('') }}
+      === FIRST POD ===
+      {{ redis_first_pod.stdout | default('') }}
+      {{ redis_first_pod.stderr | default('') }}
+      === STS ===
+      {{ redis_sts.stdout | default('SKIPPED') }}
+      === SERVICES ===
+      {{ redis_services.stdout | default('SKIPPED') }}
+      === PVC ===
+      {{ redis_pvc.stdout | default('SKIPPED') }}
+      === CLUSTER INFO ===
+      {{ redis_cluster_info.stdout | default('SKIPPED') }}
+      {{ redis_cluster_info.stderr | default('') }}
+      === CLUSTER NODES ===
+      {{ redis_cluster_nodes.stdout | default('SKIPPED') }}
+      === MEMORY ===
+      {{ redis_memory.stdout | default('SKIPPED') }}
+      === CLIENTS ===
+      {{ redis_clients.stdout | default('SKIPPED') }}
+      === SLOWLOG ===
+      {{ redis_slowlog.stdout | default('SKIPPED') }}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool

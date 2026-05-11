@@ -1,0 +1,19 @@
+app_check:
+  enabled: true
+  kubectl: "kubectl"
+  checks:
+    namespaces: true
+    pods: true
+    deployments: true
+    statefulsets: false
+    services: true
+    endpoints: true
+    ingress: true
+    workloads: true
+    health_urls: true
+  namespaces:
+    - name: "default"
+      description: "默认命名空间"
+      enabled: true
+  workloads: []
+  health_urls: []

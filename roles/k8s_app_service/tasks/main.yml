@@ -1,0 +1,95 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Set app kubectl command
+  ansible.builtin.set_fact:
+    app_kubectl_cmd: "{{ app_check.kubectl | default(k8s_check.kubectl | default('kubectl')) }}"
+
+- name: Get enabled app namespaces
+  ansible.builtin.set_fact:
+    enabled_app_namespaces: "{{ app_check.namespaces | default([]) | selectattr('enabled','defined') | selectattr('enabled') | list }}"
+
+- name: Check application pods
+  ansible.builtin.shell: "{{ app_kubectl_cmd }} get pods -n {{ item.name }} -o wide"
+  loop: "{{ enabled_app_namespaces }}"
+  register: app_pods
+  changed_when: false
+  failed_when: false
+  when: app_check.checks.pods | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Check application deployments
+  ansible.builtin.shell: "{{ app_kubectl_cmd }} get deploy -n {{ item.name }}"
+  loop: "{{ enabled_app_namespaces }}"
+  register: app_deployments
+  changed_when: false
+  failed_when: false
+  when: app_check.checks.deployments | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Check application services and endpoints
+  ansible.builtin.shell: "{{ app_kubectl_cmd }} get svc,endpoints -n {{ item.name }}"
+  loop: "{{ enabled_app_namespaces }}"
+  register: app_services
+  changed_when: false
+  failed_when: false
+  when: (app_check.checks.services | default(false) | bool or app_check.checks.endpoints | default(false) | bool) and kubectl_available | default(false) | bool
+
+- name: Check application ingress
+  ansible.builtin.shell: "{{ app_kubectl_cmd }} get ingress -n {{ item.name }}"
+  loop: "{{ enabled_app_namespaces }}"
+  register: app_ingress
+  changed_when: false
+  failed_when: false
+  when: app_check.checks.ingress | default(false) | bool and kubectl_available | default(false) | bool
+
+- name: Check health URLs
+  ansible.builtin.shell: "curl -k -s -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 10 {{ item.url }}"
+  loop: "{{ app_check.health_urls | default([]) | selectattr('enabled','defined') | selectattr('enabled') | list }}"
+  register: app_health_urls
+  changed_when: false
+  failed_when: false
+  when: app_check.checks.health_urls | default(false) | bool and command_available.curl | default(false) | bool
+
+- name: Save app raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/k8s_app_service/app_service.txt"
+    content: |
+      === APP PODS ===
+      {% if app_pods is defined and app_pods.results is defined %}{% for r in app_pods.results %}
+      Namespace: {{ r.item.name }}
+      {{ r.stdout | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === APP DEPLOYMENTS ===
+      {% if app_deployments is defined and app_deployments.results is defined %}{% for r in app_deployments.results %}
+      Namespace: {{ r.item.name }}
+      {{ r.stdout | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === APP SERVICES ===
+      {% if app_services is defined and app_services.results is defined %}{% for r in app_services.results %}
+      Namespace: {{ r.item.name }}
+      {{ r.stdout | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === APP INGRESS ===
+      {% if app_ingress is defined and app_ingress.results is defined %}{% for r in app_ingress.results %}
+      Namespace: {{ r.item.name }}
+      {{ r.stdout | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === HEALTH URLS ===
+      {% if app_health_urls is defined and app_health_urls.results is defined %}{% for r in app_health_urls.results %}
+      URL: {{ r.item.name }} {{ r.item.url }}
+      HTTP_CODE: {{ r.stdout | default('') }}
+      STDERR: {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool

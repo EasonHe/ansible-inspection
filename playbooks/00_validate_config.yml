@@ -1,0 +1,19 @@
+---
+- name: Validate inspection configuration
+  hosts: localhost
+  gather_facts: no
+  become: no
+  tasks:
+    - name: Validate env_code
+      ansible.builtin.assert:
+        that:
+          - inspection.env_code is defined
+          - inspection.env_code | length > 0
+          - inspection.env_code is match('^[A-Za-z0-9_-]+$')
+        fail_msg: "inspection.env_code 只能使用英文、数字、下划线、中划线，例如 prod、test、hy-prod。"
+    - name: Validate env_name
+      ansible.builtin.assert:
+        that:
+          - inspection.env_name is defined
+          - inspection.env_name | length > 0
+        fail_msg: "inspection.env_name 不能为空。"

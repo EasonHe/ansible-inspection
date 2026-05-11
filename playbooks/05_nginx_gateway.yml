@@ -1,0 +1,8 @@
+---
+- name: Nginx and gateway inspection
+  hosts: nginx:k8s_admin
+  gather_facts: no
+  become: yes
+  roles:
+    - role: nginx_gateway
+      when: nginx_check.enabled | default(false) | bool

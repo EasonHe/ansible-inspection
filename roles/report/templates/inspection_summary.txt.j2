@@ -1,0 +1,47 @@
+{{ inspection.env_name }}巡检简明报告
+==================================================
+
+一、巡检基本信息
+--------------------------------------------------
+环境名称：{{ inspection.env_name }}
+环境标识：{{ inspection.env_code }}
+环境说明：{{ inspection.description | default('') }}
+生成时间：{{ report_timestamp }}
+报告目录：{{ report_output_dir }}
+
+二、整体结论
+--------------------------------------------------
+本次巡检结果：{{ inspection_summary.overall_status | default('UNKNOWN') }}
+
+说明：当前版本已保留各检查项 raw 原始输出，结构化异常统计可在后续按现场判断标准继续增强。
+
+三、报告文件
+--------------------------------------------------
+HTML 完整报告：
+{{ report_output_dir }}/html/inspection_report.html
+
+TXT 简明报告：
+{{ report_output_dir }}/txt/inspection_summary.txt
+
+原始数据目录：
+{{ report_output_dir }}/raw
+
+结构化摘要：
+{{ report_output_dir }}/summary.json
+
+四、原始数据文件清单
+--------------------------------------------------
+{% if raw_files.files | length > 0 %}
+{% for f in raw_files.files | sort(attribute='path') %}
+{{ loop.index }}. {{ f.path }}
+{% endfor %}
+{% else %}
+暂无 raw 原始数据文件。
+{% endif %}
+
+==================================================
+说明：
+1. 本巡检为只读巡检，不修改远端任何配置和内容。
+2. SKIPPED 表示配置关闭、命令不存在或当前环境不适用。
+3. NO_PERMISSION 表示当前账号权限不足，巡检流程应继续执行。
+4. 详细原始输出请查看 raw 目录。

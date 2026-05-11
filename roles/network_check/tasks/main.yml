@@ -1,0 +1,55 @@
+---
+- name: Read report output directory
+  ansible.builtin.set_fact:
+    report_output_dir: "{{ lookup('file', '/tmp/ansible_inspection_report_path') }}"
+
+- name: Check ping targets
+  ansible.builtin.shell: "ping -c 3 -W 2 {{ item.host }}"
+  loop: "{{ network_check.ping_targets | default([]) | selectattr('enabled','defined') | selectattr('enabled') | list }}"
+  register: ping_results
+  changed_when: false
+  failed_when: false
+  when: network_check.checks.ping | default(false) | bool and command_available.ping | default(false) | bool
+
+- name: Check TCP targets
+  ansible.builtin.shell: "timeout 5 bash -c '</dev/tcp/{{ item.host }}/{{ item.port }}'"
+  loop: "{{ network_check.tcp_targets | default([]) | selectattr('enabled','defined') | selectattr('enabled') | list }}"
+  register: tcp_results
+  changed_when: false
+  failed_when: false
+  when: network_check.checks.tcp | default(false) | bool
+
+- name: Check HTTP targets
+  ansible.builtin.shell: "curl -k -s -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 10 {{ item.url }}"
+  loop: "{{ network_check.http_targets | default([]) | selectattr('enabled','defined') | selectattr('enabled') | list }}"
+  register: http_results
+  changed_when: false
+  failed_when: false
+  when: network_check.checks.http | default(false) | bool and command_available.curl | default(false) | bool
+
+- name: Save network raw data locally
+  ansible.builtin.copy:
+    dest: "{{ report_output_dir }}/raw/network/{{ inventory_hostname }}.txt"
+    content: |
+      === PING ===
+      {% if ping_results is defined and ping_results.results is defined %}{% for r in ping_results.results %}
+      {{ r.item.name }} {{ r.item.host }} rc={{ r.rc | default('') }}
+      {{ r.stdout | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === TCP ===
+      {% if tcp_results is defined and tcp_results.results is defined %}{% for r in tcp_results.results %}
+      {{ r.item.name }} {{ r.item.host }}:{{ r.item.port }} rc={{ r.rc | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+
+      === HTTP ===
+      {% if http_results is defined and http_results.results is defined %}{% for r in http_results.results %}
+      {{ r.item.name }} {{ r.item.url }} => {{ r.stdout | default('') }} rc={{ r.rc | default('') }}
+      {{ r.stderr | default('') }}
+      {% endfor %}{% else %}SKIPPED{% endif %}
+    mode: "0644"
+  delegate_to: localhost
+  become: no
+  when: report.keep_raw | default(true) | bool
